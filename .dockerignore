@@ -1,0 +1,14 @@
+.git
+.venv
+venv
+__pycache__
+.pytest_cache
+.env
+.env.*
+credentials*.json
+token*.json
+token*.tmp
+*.db*
+*.pkl
+data
+tests

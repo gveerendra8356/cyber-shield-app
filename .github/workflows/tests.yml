@@ -1,0 +1,42 @@
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip check
+      - run: python -m pytest -q
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CYBERSHIELD_API_KEY: ci-owner-key-for-isolated-tests-only-00000001
+      CYBERSHIELD_AGENT_KEY: ci-agent-key-for-isolated-tests-only-00000002
+      SCHEDULER_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose build backend
+      - run: docker compose up -d --wait --wait-timeout 120
+      - name: Check dependencies and private service connectivity
+        run: |
+          docker compose exec -T backend python -m pip check
+          docker compose exec -T dashboard python -c "import os, requests; assert 'CYBERSHIELD_API_KEY' not in os.environ; assert requests.get('http://backend:8000/health', timeout=5).status_code == 200; assert requests.get('http://backend:8000/status', timeout=5).status_code == 401"
+          docker compose exec -T backend python -c "import os, requests; assert requests.get('http://127.0.0.1:8000/status', headers={'X-API-Key': os.environ['CYBERSHIELD_API_KEY']}, timeout=5).status_code == 200; assert requests.get('http://127.0.0.1:8000/status', headers={'X-API-Key': os.environ['CYBERSHIELD_AGENT_KEY']}, timeout=5).status_code == 401"
+      - name: Show service status
+        if: always()
+        run: docker compose ps -a
+      - name: Stop disposable CI services
+        if: always()
+        run: docker compose down --volumes

@@ -1,0 +1,10 @@
+# Optional: docker compose -f compose.yaml -f compose.gmail.yaml up -d --build
+services:
+  backend:
+    volumes:
+      - type: bind
+        source: ./credentials.json
+        target: /run/cybershield/credentials.json
+        read_only: true
+        bind:
+          create_host_path: false

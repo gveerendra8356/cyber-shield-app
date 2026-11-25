@@ -1,0 +1,63 @@
+name: cybershield
+services:
+  backend:
+    build: .
+    image: cybershield:local
+    restart: unless-stopped
+    init: true
+    environment:
+      CYBERSHIELD_API_KEY: ${CYBERSHIELD_API_KEY:?Run setup_local.py first}
+      CYBERSHIELD_AGENT_KEY: ${CYBERSHIELD_AGENT_KEY:?Run setup_local.py first}
+      BACKEND_URL: ${DOCKER_BACKEND_URL:-http://127.0.0.1:8080}
+      FRONTEND_URL: ${DOCKER_FRONTEND_URL:-http://127.0.0.1:8502}
+      GOOGLE_REDIRECT_URI: ${DOCKER_GOOGLE_REDIRECT_URI:-http://127.0.0.1:8080/callback}
+      GOOGLE_CREDENTIALS_PATH: /run/cybershield/credentials.json
+      DB_PATH: /app/data/cybershield.db
+      TOKEN_PATH: /app/data/token.json
+      MODEL_PATH: /app/data/email_model.pkl
+      MODEL_ENABLED: ${MODEL_ENABLED:-false}
+      STORE_EMAIL_CONTENT: ${STORE_EMAIL_CONTENT:-false}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      SCAN_INTERVAL_SECONDS: ${SCAN_INTERVAL_SECONDS:-60}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
+    ports:
+      - "127.0.0.1:8080:8000"
+    volumes:
+      - backend-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+  dashboard:
+    image: cybershield:local
+    restart: unless-stopped
+    init: true
+    command: [python, -m, streamlit, run, frontend.py, --server.address, 0.0.0.0, --server.port, "8501", --server.headless, "true", --browser.gatherUsageStats, "false"]
+    environment:
+      BACKEND_INTERNAL_URL: http://backend:8000
+    ports:
+      - "127.0.0.1:8502:8501"
+    depends_on:
+      backend:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/appuser/.streamlit:uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+volumes:
+  backend-data:
