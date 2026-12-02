@@ -316,13 +316,13 @@ elif page == 'Desktop Alerts':
         st.info('No agent has checked in yet. Run `.venv/Scripts/python.exe agent.py` on the machine to monitor.')
     data = api('GET', '/logs/desktop', params={'limit': 50})
     if data and data['items']:
-        rows = ['<table class="cs"><tr><th>TIMESTAMP</th><th>EVENT</th><th>FILE / DETAIL</th>'
+        rows = ['<table class="cs"><tr><th>TIMESTAMP</th><th>EVENT</th><th>FILE / CONTENT REPORT</th>'
                 '<th>SEVERITY</th><th>STATUS</th></tr>']
         for r in data['items']:
-            detail = r.get('details', '')
+            detail = esc(r.get('details', '')[:800]).replace(chr(10), '<br>')
             rows.append(f'<tr><td>{short_time(r.get("timestamp"))}</td><td>{esc(r.get("threat_type",""))}</td>'
-                        f'<td class="mono">{esc(detail[:80])}</td><td>{pill(r.get("severity"))}</td>'
-                        f'<td>{pill(r.get("review_status","new"))}</td></tr>')
+                        f'<td class="mono" style="white-space:normal;max-width:640px">{detail}</td>'
+                        f'<td>{pill(r.get("severity"))}</td><td>{pill(r.get("review_status","new"))}</td></tr>')
         rows.append('</table>')
         st.markdown(''.join(rows), unsafe_allow_html=True)
     else:

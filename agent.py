@@ -18,6 +18,7 @@ from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
 from config import env_path, validate_url
+from file_inspector import inspect_file, worst_severity
 
 LOG = logging.getLogger('cybershield.agent')
 RISKY_EXTENSIONS = {'.exe', '.scr', '.com', '.bat', '.cmd', '.ps1', '.vbs', '.js', '.msi', '.hta', '.lnk', '.py', '.sh', '.jar', '.dll', '.wsf'}
@@ -99,12 +100,35 @@ class ThreatDetectionEventHandler(FileSystemEventHandler):
         if key in self.recent_events:
             return
         self.recent_events[key] = current
-        payload = {**classify_path(path, is_directory, action), 'event_id': str(uuid4()), 'agent_id': self.agent_id}
+        payload = {**self.inspect(path, is_directory, action), 'event_id': str(uuid4()), 'agent_id': self.agent_id}
         try:
             self.queue.add(payload)
             LOG.info('Queued %s event', payload['severity'])
         except (RuntimeError, sqlite3.Error) as error:
             LOG.error('Could not queue activity: %s', error)
+
+    def inspect(self, path, is_directory, action):
+        """Filename rule plus content inspection, merged into one report."""
+        base = classify_path(path, is_directory, action)
+        if is_directory:
+            return base
+        meta = inspect_file(path)
+        if not meta['readable']:
+            return base
+        findings, severities = [], [base['severity'], meta['severity']]
+        if base['severity'] != 'info':
+            findings.append('filename: ' + base['details'].split(': ', 1)[-1])
+        findings.extend(meta['findings'])
+        lines = [str(path),
+                 f"Type: {meta['type']} | Ext: {Path(path).suffix or 'none'} | "
+                 f"Size: {meta['size']} B | SHA-256: {meta['sha256'][:16]}"]
+        if findings:
+            lines.append('Findings:')
+            lines.extend('- ' + item for item in findings)
+        else:
+            lines.append('Findings: none - no suspicious content or filename indicators.')
+        return {'threat_type': base['threat_type'], 'severity': worst_severity(severities),
+                'details': '\n'.join(lines)[:2000]}
 
     def on_created(self, event):
         self.record(event.src_path, event.is_directory, 'created')

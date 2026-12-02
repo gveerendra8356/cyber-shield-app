@@ -45,7 +45,7 @@ class Detector:
                 self.model = joblib.load(model_path)
                 if not hasattr(self.model, 'predict_proba') or set(self.model.classes_) != {'ham', 'spam'}:
                     raise ValueError('Expected ham/spam classifier')
-                self.model_status = 'loaded; accuracy depends on the training/evaluation dataset'
+                self.model_status = 'active (primary): TF-IDF + logistic regression classifier'
             except Exception:
                 self.model = None
                 self.model_status = 'unavailable; using indicator rules (check model configuration)'
@@ -75,14 +75,28 @@ class Detector:
             reasons.append('Urgent language is combined with an account, password, or payment request.')
         if re.search(r'\b(gift card|wire transfer|seed phrase|one.time (?:code|password))\b', lowered):
             reasons.append('The message mentions a sensitive payment method or secret; verify through a trusted channel.')
+        rule_hits = len(reasons)
         probability = None
         if self.model is not None:
+            # The machine-learning model is the primary classifier; the rules above
+            # become supporting, human-readable explanations of its verdict.
             probability = float(self.model.predict_proba([text])[0][list(self.model.classes_).index('spam')])
             if probability >= 0.8:
-                reasons.append('The text classifier flagged this message as likely spam; this is not proof of phishing.')
+                reasons.insert(0, f'Machine-learning model classified this message as phishing/spam with high confidence ({probability:.0%}).')
+            elif probability >= 0.5:
+                reasons.insert(0, f'Machine-learning model indicates likely phishing/spam ({probability:.0%} spam probability).')
+            if probability >= 0.8 or (probability >= 0.5 and rule_hits >= 1) or rule_hits >= 2:
+                severity = 'high'
+            elif probability >= 0.5 or rule_hits >= 1:
+                severity = 'medium'
+            else:
+                severity = 'info'
+        else:
+            # Fallback when no model is loaded: severity from the explainable rules.
+            severity = 'high' if rule_hits >= 2 else 'medium' if rule_hits >= 1 else 'info'
         reasons = list(dict.fromkeys(reasons))
-        severity = 'high' if len(reasons) >= 2 else 'medium' if reasons else 'info'
-        return {'prediction': 'suspicious' if reasons else 'no_indicators', 'severity': severity,
+        suspicious = severity != 'info'
+        return {'prediction': 'suspicious' if suspicious else 'no_indicators', 'severity': severity,
                 'reasons': reasons, 'links': links, 'model_score': probability,
-                'message': 'Potential spam/phishing indicators found.' if reasons else 'No suspicious indicators detected. This does not establish that the email is safe.'}
+                'message': 'Potential spam/phishing indicators found.' if suspicious else 'No suspicious indicators detected. This does not establish that the email is safe.'}
 
