@@ -1,0 +1,50 @@
+{
+  "dataset_sha256": "60d8f5fd3e89787595d177c8990d16201978701ae96af3d184c0f403a87fc36f",
+  "train_count": 225,
+  "test_count": 75,
+  "unique_examples": 300,
+  "seed": 42,
+  "spam_threshold": 0.8,
+  "classification_report": {
+    "ham": {
+      "precision": 0.7169811320754716,
+      "recall": 1.0,
+      "f1-score": 0.8351648351648352,
+      "support": 38.0
+    },
+    "spam": {
+      "precision": 1.0,
+      "recall": 0.5945945945945946,
+      "f1-score": 0.7457627118644068,
+      "support": 37.0
+    },
+    "accuracy": 0.8,
+    "macro avg": {
+      "precision": 0.8584905660377358,
+      "recall": 0.7972972972972974,
+      "f1-score": 0.7904637735146209,
+      "support": 75.0
+    },
+    "weighted avg": {
+      "precision": 0.8566037735849057,
+      "recall": 0.8,
+      "f1-score": 0.7910597876699572,
+      "support": 75.0
+    }
+  },
+  "confusion_matrix_labels": [
+    "ham",
+    "spam"
+  ],
+  "confusion_matrix": [
+    [
+      38,
+      0
+    ],
+    [
+      15,
+      22
+    ]
+  ],
+  "limitations": "Random held-out text evaluation only. Check campaign/time leakage and evaluate on independent real email before operational use."
+}
